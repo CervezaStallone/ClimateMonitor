@@ -48,6 +48,31 @@ def get_all_measurement_tables(cursor):
     return [row[0] for row in cursor.fetchall()]
 
 
+# Houtvocht via weerstand: eigen dag-tabellen (ander schema dan measurements: geen temp/rh, wel kanaal + soort).
+WOOD_TABLE_PREFIX = 'wood_resistance_'
+
+
+def get_wood_table_name(date=None):
+    if date is None:
+        date = datetime.now()
+    return f"{WOOD_TABLE_PREFIX}{date.strftime('%Y%m%d')}"
+
+
+def ensure_wood_table(cursor, table_name):
+    """resistance/wood_mc mogen NULL zijn (overload = te droog / open circuit)."""
+    cursor.execute(f'''
+        CREATE TABLE IF NOT EXISTS {table_name} (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp INTEGER NOT NULL,
+            channel INTEGER NOT NULL,
+            resistance REAL,
+            wood_mc REAL,
+            species TEXT NOT NULL
+        )
+    ''')
+    cursor.execute(f'CREATE INDEX IF NOT EXISTS idx_{table_name}_ch ON {table_name}(channel, timestamp)')
+
+
 def get_tables_for_timerange(cursor, start_timestamp=None, end_timestamp=None):
     """Bepaal welke tabellen relevant zijn voor een tijdsbereik"""
     all_tables = get_all_measurement_tables(cursor)
@@ -166,14 +191,16 @@ def cleanup_old_data():
         conn = sqlite3.connect(DB_FILE, timeout=30)
         cursor = conn.cursor()
         
-        # Haal alle measurement tabellen op
-        all_tables = get_all_measurement_tables(cursor)
+        # Haal alle dag-tabellen op (metingen + houtvocht-weerstand)
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' "
+                       "AND (name LIKE 'measurements_%' OR name LIKE 'wood_resistance_%') ORDER BY name")
+        all_tables = [row[0] for row in cursor.fetchall()]
         dropped_count = 0
-        
+
         for table_name in all_tables:
-            # Parse datum uit tabel naam (measurements_YYYYMMDD)
+            # Parse datum uit tabel naam (prefix_YYYYMMDD)
             try:
-                date_str = table_name.replace('measurements_', '')
+                date_str = table_name.rsplit('_', 1)[1]
                 table_date = datetime.strptime(date_str, '%Y%m%d')
                 
                 # Drop tabel als ouder dan retention period

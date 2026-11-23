@@ -330,6 +330,10 @@ def wood_style():
     return {} if settings.get('show_wood') else {'display': 'none'}
 
 
+def wood_res_style():
+    return {} if settings.get('show_wood_res') else {'display': 'none'}
+
+
 def range_options(t):
     return [{'label': t[key], 'value': value} for key, value in TIME_RANGES]
 
@@ -483,6 +487,20 @@ def create_layout():
                 ]),
                 html.Div(className='panel-body', children=dcc.Graph(
                     id='wood-chart', config={'displaylogo': False, 'displayModeBar': False})),
+            ]),
+
+            # Houtvocht via weerstand (xylohygrometer): vochtgehalte per mux-kanaal over de tijd + alarmdrempel
+            html.Section(id='wood-res-panel', className='panel', style=wood_res_style(), children=[
+                html.Div(className='panel-head', children=[
+                    html.Span(className='panel-title', children=t['wood_res_chart']),
+                    html.Div(className='controls', children=[
+                        dcc.Dropdown(id='wood-res-range', className='ctl-range', options=range_options(t),
+                                     value=1440, clearable=False, searchable=False),
+                    ]),
+                ]),
+                html.Div(className='panel-body', children=dcc.Graph(
+                    id='wood-res-chart', config={'displaylogo': False, 'displayModeBar': False},
+                    style={'height': '380px'})),
             ]),
 
             # Alarmvenster: actieve alarmen en waarschuwingen, dempen per sensor + grootheid
