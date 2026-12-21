@@ -37,10 +37,10 @@ CHECK_EVERY = 6 * 3600
 HEALTHY_AFTER = 30          # seconden draaien voordat een update als geslaagd telt
 MAX_DOWNLOAD = 100 * 1024 * 1024
 SMOKE = (
-    "import pathlib\n"
-    "for p in pathlib.Path('.').glob('*.py'): compile(p.read_bytes(), str(p), 'exec')\n"
-    "import settings, database, layout, callbacks, settings_ui, alerts, report, mqtt_publisher, "
-    "wood_resistance_reader, updater\n"
+    "import importlib, pathlib\n"
+    "for p in sorted(pathlib.Path('.').glob('*.py')):\n"
+    "    compile(p.read_bytes(), str(p), 'exec')\n"
+    "    if p.stem not in ('app', 'test_app'): importlib.import_module(p.stem)\n"   # app.py start threads
 )
 
 _lock = threading.Lock()
