@@ -1,4 +1,7 @@
-﻿from dash import Dash
+﻿import updater
+updater.startup_guard()   # eerst: een mislukte update terugdraaien vóór de rest van de app laadt
+
+from dash import Dash
 from waitress import serve
 import logging
 
@@ -65,6 +68,7 @@ def run_server(host, port):
     print(f"→ Waitress WSGI server starten op {host}:{port}...")
     print(f"✓ Server actief - Open browser op: http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}")
     print("Druk CTRL+C om te stoppen\n")
+    updater.confirm_healthy()
     serve(
         server, 
         host=host, 
