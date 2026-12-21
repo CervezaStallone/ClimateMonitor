@@ -11,6 +11,7 @@ import report
 import settings
 from database import init_database, cleanup_old_data
 from modbus_reader import start_modbus_thread
+import wood_resistance_reader
 from layout import create_layout, HTML_TEMPLATE
 from callbacks import register_callbacks
 from settings_ui import register_settings_callbacks
@@ -33,6 +34,7 @@ alerts.start()
 mqtt_publisher.start()
 report.start()
 modbus_thread = start_modbus_thread()
+wood_resistance_reader.start()
 
 # Dash app initialisatie
 print("→ Initialiseren Dash applicatie...")

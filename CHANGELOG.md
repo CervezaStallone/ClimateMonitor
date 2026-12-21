@@ -2,6 +2,14 @@
 
 All notable changes to Climate Monitor. Older versions: see the [GitHub releases](https://github.com/CervezaStallone/ClimateMonitor/releases).
 
+## [2.3.1-beta3] - 2026-12-21 (pre-release)
+
+### Added
+- **Wood moisture via electrical resistance** (xylohygrometer): Labloot LB1041 meter plus a 16-channel multiplexer on two serial ports (Settings → Wood resistance). Per-species conversion (iroko, chestnut), threshold alarm (default 16 %), 15-minute logging per channel, its own diagram and a page in the weekly/monthly PDF report.
+
+### Fixed
+- LB1041 open circuit (`1e+09`) is now treated as overload instead of a very dry reading; commands are sent with CRLF.
+
 ## [2.3.1-beta2] - 2026-11-03 (pre-release)
 
 ### Added

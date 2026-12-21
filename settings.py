@@ -32,10 +32,30 @@ SCHEMA = {
     'show_comfort': {'type': bool, 'default': True, 'section': 'display'},
     'show_mollier': {'type': bool, 'default': True, 'section': 'display'},
     'show_wood': {'type': bool, 'default': False, 'section': 'display'},
+    'show_wood_res': {'type': bool, 'default': False, 'section': 'display'},
     # Houtvocht (wood.py): correctie voor houtsoort of eigen ijking
     'wood_emc_offset': {'type': float, 'default': 0.0, 'section': 'wood', 'min': -5, 'max': 5},
     'wood_response_hours': {'type': int, 'default': 24, 'section': 'wood', 'min': 0, 'max': 720},
     'alert_hysteresis_wood': {'type': float, 'default': 0.5, 'section': 'wood', 'min': 0, 'max': 10},
+    # Houtvocht via elektrische weerstand (xylohygrometer, wood_resistance_reader.py): twee seriële poorten
+    # (mux stuurt kanaal 0-15, meter stuurt weerstand). Formule/soorten in wood_resistance.py.
+    'wood_res_enabled': {'type': bool, 'default': False, 'env': 'WOOD_RES_ENABLED', 'section': 'wood_res'},
+    'wood_res_mux_port': {'type': str, 'default': '', 'env': 'WOOD_RES_MUX_PORT', 'section': 'wood_res',
+                          'optional': True},
+    'wood_res_meter_port': {'type': str, 'default': '', 'env': 'WOOD_RES_METER_PORT', 'section': 'wood_res',
+                            'optional': True},
+    'wood_res_mux_baudrate': {'type': int, 'default': 115200, 'section': 'wood_res',
+                              'choices': [9600, 19200, 38400, 57600, 115200]},
+    'wood_res_meter_baudrate': {'type': int, 'default': 115200, 'section': 'wood_res',
+                                'choices': [9600, 19200, 38400, 57600, 115200]},
+    'wood_res_species': {'type': str, 'default': 'chestnut', 'section': 'wood_res', 'choices': ['iroko', 'chestnut']},
+    'wood_res_threshold': {'type': float, 'default': 16.0, 'section': 'wood_res', 'min': 0, 'max': 40},
+    # settle-tijd na een kanaalwissel voordat de weerstand gelezen wordt (hardware-knop, zie reader)
+    'wood_res_settle_seconds': {'type': float, 'default': 2.0, 'section': 'wood_res', 'min': 0, 'max': 10},
+    'wood_res_store_minutes': {'type': int, 'default': 15, 'section': 'wood_res', 'min': 1, 'max': 1440},
+    # Referentietemperatuur van de kalibratie: nu alleen vastgelegd (de formule is temp-onafhankelijk),
+    # klaar voor een latere temperatuurcorrectie zodra de soort-coëfficiënten daarvoor bekend zijn.
+    'wood_res_reference_temp': {'type': float, 'default': 20.0, 'section': 'wood_res', 'min': -20, 'max': 60},
     'poll_interval_seconds': {'type': int, 'default': 1, 'section': 'modbus', 'min': 1, 'max': 3600},
     'data_retention_days': {'type': int, 'default': 0, 'env': 'DATA_RETENTION_DAYS', 'section': 'data',
                             'min': 0, 'max': 3650},
@@ -97,6 +117,7 @@ REQUIRED_WHEN = {
     'telegram_enabled': ['telegram_bot_token', 'telegram_chat_id'],
     'smtp_enabled': ['smtp_host', 'smtp_from', 'smtp_to'],
     'mqtt_enabled': ['mqtt_host'],
+    'wood_res_enabled': ['wood_res_mux_port', 'wood_res_meter_port'],
 }
 
 # Interne waarden: nooit naar de browser

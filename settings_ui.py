@@ -18,7 +18,8 @@ import settings
 import zones
 from translations import LANGUAGE_NAMES, TRANSLATIONS
 
-SECTIONS = ['display', 'modbus', 'notify', 'alerts', 'wood', 'mqtt', 'reports', 'regional', 'data', 'server', 'security']
+SECTIONS = ['display', 'modbus', 'notify', 'alerts', 'wood', 'wood_res', 'mqtt', 'reports', 'regional', 'data',
+            'server', 'security']
 DOWNLOAD_PERIODS = ['this_week', 'last_week', 'this_month', 'last_month']
 
 # Bussen, sensoren en grenswaarden: één regel gewone formuliervelden per item (geen DataTable: daar verplaatsen
@@ -47,6 +48,10 @@ def _options(key, t):
         return [{'label': LANGUAGE_NAMES[code], 'value': code} for code in settings.LANGUAGES]
     if key == 'timezone':
         return _TIMEZONES
+    if key in ('wood_res_mux_baudrate', 'wood_res_meter_baudrate'):   # getallen: geen vertaling nodig
+        return [{'label': str(v), 'value': v} for v in settings.SCHEMA[key]['choices']]
+    if key == 'wood_res_species':   # houtnamen: zelfde in elke taal
+        return [{'label': c.capitalize(), 'value': c} for c in settings.SCHEMA[key]['choices']]
     return [{'label': t[f'opt_{key}_{choice}'], 'value': choice} for choice in settings.SCHEMA[key]['choices']]
 
 
@@ -709,7 +714,8 @@ def register_settings_callbacks(app):
          Output('metric-tabs', 'options', allow_duplicate=True),
          Output('metric-tabs', 'value'),
          Output('mollier-panel', 'style'),
-         Output('wood-panel', 'style')],
+         Output('wood-panel', 'style'),
+         Output('wood-res-panel', 'style')],
         Input('settings-status', 'children'),
         [State('selected-language', 'data'),
          State('metric-tabs', 'value')],
@@ -721,7 +727,7 @@ def register_settings_callbacks(app):
         if metric not in [o['value'] for o in options]:
             metric = 'temperature'
         return (f'theme-{layout.current_theme()}', settings.get('dashboard_view'), options, metric,
-                layout.mollier_style(), layout.wood_style())
+                layout.mollier_style(), layout.wood_style(), layout.wood_res_style())
 
     @app.callback(
         [Output('pw-status', 'children'),

@@ -102,6 +102,113 @@ def _dates(start, end):
     return start.strftime('%d-%m-%Y'), (end - timedelta(seconds=1)).strftime('%d-%m-%Y')
 
 
+def _wood_res_query(sql, start_ts, end_ts):
+    """sql met {q} = houtvocht-weerstandmetingen (wood_mc per kanaal) van start_ts tot (niet tot en met) end_ts."""
+    conn = sqlite3.connect(settings.DB_FILE, timeout=30)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'wood_resistance_%' ORDER BY name")
+        tables = [r[0] for r in cursor.fetchall()]
+        if not tables:
+            return []
+        union = ' UNION ALL '.join(
+            f'SELECT timestamp, channel, wood_mc FROM {tbl} '
+            f'WHERE wood_mc IS NOT NULL AND timestamp >= {start_ts} AND timestamp < {end_ts}' for tbl in tables)
+        return cursor.execute(sql.format(q=union)).fetchall()
+    finally:
+        conn.close()
+
+
+def collect_resistance(start, end):
+    """Per mux-kanaal met metingen in [start, end): min/max gemeten houtvocht en het gemiddelde per dag.
+
+    Geen vertraging zoals de EMC (wood.py): dit is een directe meting. Uurgemiddelden -> dag (lokale datum).
+    """
+    start_ts, end_ts = int(start.timestamp()), int(end.timestamp())
+    stats = {r[0]: (r[1], r[2]) for r in _wood_res_query(
+        'SELECT channel, MIN(wood_mc), MAX(wood_mc) FROM ({q}) GROUP BY channel', start_ts, end_ts)}
+    hourly = {}
+    for channel, hour, avg in _wood_res_query(
+            'SELECT channel, timestamp / 3600 AS h, AVG(wood_mc) FROM ({q}) GROUP BY channel, h ORDER BY h',
+            start_ts, end_ts):
+        hourly.setdefault(channel, []).append((hour, avg))
+    result = []
+    for channel in sorted(stats):
+        days = {}
+        for hour, avg in hourly.get(channel, []):
+            days.setdefault(datetime.fromtimestamp(hour * 3600, start.tzinfo).date(), []).append(avg)
+        result.append({'channel': channel, 'wood_min': stats[channel][0], 'wood_max': stats[channel][1],
+                       'days': [(day, sum(v) / len(v)) for day, v in sorted(days.items())]})
+    return result
+
+
+def _levels_legend(fig, t, bottom):
+    """Kleurgrenzen-uitleg (geel/oranje/rood), gedeeld door beide pagina's."""
+    fig.text(0.1, bottom - 0.04, t['report_levels'], fontsize=10, fontweight='bold')
+    bounds = [None, *[limit for limit, _ in reversed(LEVELS)]]   # None, 16, 18, 20
+    for i, name in enumerate(('normal', 'yellow', 'orange', 'red')):
+        low, high = bounds[i], bounds[i + 1] if i + 1 < len(bounds) else None
+        rule = f'≤ {high} %' if low is None else f'> {low} %' if high is None else \
+            f"> {low} % {t['report_and']} ≤ {high} %"
+        y = bottom - 0.07 - i * 0.022
+        fig.text(0.1, y, f" {t[f'report_level_{name}']} ", fontsize=8, color=COLORS[name][0],
+                 bbox=dict(boxstyle='round,pad=0.3', facecolor=COLORS[name][1], edgecolor='none'))
+        fig.text(0.22, y, rule, fontsize=9)
+
+
+def _resistance_page(fig, t, channels):
+    """Tweede pagina: gemeten houtvocht per mux-kanaal (weerstandsmethode) — grafiek + tabel, zelfde grenzen."""
+    from callbacks import SERIES
+    fig.text(0.5, 0.95, t['report_res_chart_title'], ha='center', fontsize=16)
+    fig.text(0.1, 0.9, textwrap.fill(t['report_res_intro'], 92), va='top', fontsize=10)
+
+    ax = fig.add_axes((0.1, 0.6, 0.85, 0.22))
+    palette = SERIES['light']
+    drawn = [c for c in channels if c['days']]
+    for i, ch in enumerate(drawn):
+        days, values = zip(*ch['days'])
+        ax.plot(days, values, marker='o', markersize=3, linewidth=1.5,
+                label=f"{t['report_col_channel']} {ch['channel']}", color=palette[i % len(palette)])
+    for limit, name in LEVELS:
+        ax.axhline(limit, color=COLORS[name][0], linewidth=0.8, linestyle='--', alpha=0.6)
+    ax.set_title(t['report_chart'], fontsize=9, loc='left', color=MUTED)
+    ax.xaxis.set_major_formatter(mdates.DateFormatter('%d'))
+    ax.xaxis.set_major_locator(mdates.DayLocator())
+    if drawn:
+        first = min(c['days'][0][0] for c in drawn)
+        last = max(c['days'][-1][0] for c in drawn)
+        ax.set_xlim(first - timedelta(hours=12), last + timedelta(hours=12))
+    ax.tick_params(labelsize=7)
+    ax.grid(axis='y', color='#e5e5e5')
+    for side in ('top', 'right'):
+        ax.spines[side].set_visible(False)
+    if drawn:
+        ax.legend(loc='upper center', bbox_to_anchor=(0.5, -0.12), ncol=min(len(drawn), 6), fontsize=8, frameon=False)
+
+    fig.text(0.1, 0.5, t['report_res_table'], fontsize=11)
+    cols = ['channel', 'wood_min', 'wood_max']
+    height = min(0.035 * (len(channels) + 1), 0.4)
+    tax = fig.add_axes((0.1, 0.48 - height, 0.85, height))
+    tax.axis('off')
+    cells = [[str(c['channel']), f"{c['wood_min']:.1f}", f"{c['wood_max']:.1f}"] for c in channels]
+    table = tax.table(cellText=cells, colLabels=[t[f'report_col_{c}'] for c in cols], loc='upper center',
+                      cellLoc='right', colLoc='right', bbox=(0, 0, 1, 1), colWidths=[0.2, 0.25, 0.25])
+    table.auto_set_font_size(False)
+    table.set_fontsize(8)
+    for (row, col), cell in table.get_celld().items():
+        cell.set_edgecolor('#e5e5e5')
+        cell.visible_edges = 'B'
+        if row == 0:
+            cell.get_text().set_fontweight('bold')
+            cell.set_fontsize(7)
+        elif cols[col] in ('wood_min', 'wood_max') and level(channels[row - 1][cols[col]]) != 'normal':
+            cell.get_text().set_color(COLORS[level(channels[row - 1][cols[col]])][0])
+            cell.get_text().set_fontweight('bold')
+        if col == 0:
+            cell.get_text().set_horizontalalignment('left')
+    _levels_legend(fig, t, 0.48 - height)
+
+
 def build_pdf(start, end, lang):
     """A4 PDF: titel, uitleg, houtvocht per sensor per dag, tabel met min/max en de kleurgrenzen."""
     from callbacks import SERIES   # hier pas: callbacks laadt settings_ui, dat dit module laadt
@@ -163,21 +270,20 @@ def build_pdf(start, end, lang):
     else:
         bottom = 0.48
 
-    fig.text(0.1, bottom - 0.04, t['report_levels'], fontsize=10, fontweight='bold')
-    bounds = [None, *[limit for limit, _ in reversed(LEVELS)]]   # None, 16, 18, 20
-    for i, name in enumerate(('normal', 'yellow', 'orange', 'red')):
-        low, high = bounds[i], bounds[i + 1] if i + 1 < len(bounds) else None
-        rule = f'≤ {high} %' if low is None else f'> {low} %' if high is None else \
-            f"> {low} % {t['report_and']} ≤ {high} %"
-        y = bottom - 0.07 - i * 0.022
-        fig.text(0.1, y, f" {t[f'report_level_{name}']} ", fontsize=8, color=COLORS[name][0],
-                 bbox=dict(boxstyle='round,pad=0.3', facecolor=COLORS[name][1], edgecolor='none'))
-        fig.text(0.22, y, rule, fontsize=9)
+    _levels_legend(fig, t, bottom)
     fig.text(0.1, 0.03, t['report_generated'].format(time=datetime.now(start.tzinfo).strftime('%d-%m-%Y %H:%M')),
              fontsize=7, color=MUTED)
 
+    # Tweede pagina alleen als er weerstandmetingen zijn (xylohygrometer actief in deze periode)
+    channels = collect_resistance(start, end)
     buffer = io.BytesIO()
-    fig.savefig(buffer, format='pdf', metadata={'Title': t['report_title'], 'Creator': 'Climate Monitor'})
+    from matplotlib.backends.backend_pdf import PdfPages
+    with PdfPages(buffer, metadata={'Title': t['report_title'], 'Creator': 'Climate Monitor'}) as pdf:
+        pdf.savefig(fig)
+        if channels:
+            page2 = Figure(figsize=(8.27, 11.69))
+            _resistance_page(page2, t, channels)
+            pdf.savefig(page2)
     return buffer.getvalue()
 
 

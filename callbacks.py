@@ -108,6 +108,53 @@ def graph_data(time_range_minutes, device_id=None):
         conn.close()
 
 
+def wood_res_data(time_range_minutes):
+    """Houtvocht-weerstand per kanaal, gemiddeld per interval in SQLite (eigen dag-tabellen, ander schema).
+
+    Lage datadichtheid (1 waarde/kanaal/15 min), dus alle dag-tabellen scannen en op timestamp filteren
+    is goedkoop; geen partitie-selectie op tabelnaam nodig.
+    """
+    conn = sqlite3.connect(DB_FILE)
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'wood_resistance_%' ORDER BY name")
+        tables = [r[0] for r in cursor.fetchall()]
+        if not tables:
+            return pd.DataFrame(columns=['timestamp', 'channel', 'wood_mc', 'n'])
+        if time_range_minutes == -1:
+            start = 0
+            oldest = datetime.strptime(tables[0].rsplit('_', 1)[1], '%Y%m%d')
+            bucket = bucket_seconds((datetime.now() - oldest).total_seconds() / 60)
+        else:
+            start = int((datetime.now() - timedelta(minutes=time_range_minutes)).timestamp())
+            bucket = bucket_seconds(time_range_minutes)
+        union = ' UNION ALL '.join(
+            f'SELECT timestamp, channel, wood_mc FROM {tbl} WHERE wood_mc IS NOT NULL AND timestamp >= {start}'
+            for tbl in tables)
+        query = (f'SELECT timestamp / {bucket} * {bucket} AS timestamp, channel, AVG(wood_mc) AS wood_mc, '
+                 f'COUNT(*) AS n FROM ({union}) GROUP BY channel, timestamp / {bucket} ORDER BY timestamp')
+        return pd.read_sql_query(query, conn)
+    finally:
+        conn.close()
+
+
+def wood_res_figure(df, t, mode, threshold):
+    """Lijn per kanaal + horizontale alarmdrempel."""
+    k = THEMES[mode]
+    palette = SERIES[mode]
+    fig = go.Figure()
+    for i, (channel, group) in enumerate(df.groupby('channel')):
+        color = palette[i % len(palette)] if i < len(palette) else NEUTRAL_SERIES[mode]
+        fig.add_trace(go.Scatter(x=group['timestamp'], y=group['wood_mc'], mode='lines',
+                                 name=f"{t['wood_res_channel']} {int(channel)}", line=dict(color=color, width=2)))
+    fig.add_hline(y=threshold, line=dict(color=k['alarm'], width=1, dash='dash'),
+                  annotation_text=f'{threshold:.0f}%', annotation_position='top left',
+                  annotation_font=dict(color=k['alarm']))
+    fig = style_figure(fig, mode, height=380)
+    fig.update_yaxes(title_text=f"{t['wood_res_mc']} (%)")
+    return fig
+
+
 def humidex_score(temp, hum):
     """Comfort score 0-6 op basis van Humidex (Environment Canada schaal)"""
     if pd.isna(temp) or pd.isna(hum):
@@ -406,6 +453,36 @@ def register_callbacks(app):
         if callback_context.triggered_id == 'graph-update' and (n % 5 or tab == 'settings'):
             return no_update
         return wood_chart(lang, device_sel, editing)
+
+    @app.callback(
+        Output('wood-res-chart', 'figure'),
+        [Input('graph-update', 'n_intervals'),
+         Input('wood-res-range', 'value'),
+         Input('selected-language', 'data'),
+         Input('theme-applied', 'data')],
+        State('main-tabs', 'value')
+    )
+    def update_wood_res_chart(n, time_range_minutes, lang, theme_applied, tab):
+        """Houtvocht-weerstand per kanaal over de tijd + alarmdrempel."""
+        if not settings.get('show_wood_res'):
+            return no_update
+        time_range_minutes = time_range_minutes or 1440
+        if callback_context.triggered_id == 'graph-update' and (tab == 'settings'
+                                                                or n % min(bucket_seconds(time_range_minutes), 30)):
+            return no_update
+        t = TRANSLATIONS.get(lang) or TRANSLATIONS['en']
+        mode = theme_mode()
+        df = wood_res_data(time_range_minutes)
+        if df.empty:
+            fig = style_figure(go.Figure(), mode)
+            fig.add_annotation(text=t['no_data'], showarrow=False, font=dict(color=THEMES[mode]['muted'], size=14),
+                               xref='paper', yref='paper', x=0.5, y=0.5)
+            fig.update_xaxes(visible=False)
+            fig.update_yaxes(visible=False)
+            return fig
+        df['timestamp'] = pd.to_datetime(df['timestamp'], unit='s').dt.tz_localize('UTC').dt.tz_convert(
+            settings.get('timezone')).dt.tz_localize(None)
+        return wood_res_figure(df, t, mode, settings.get('wood_res_threshold'))
 
     @app.callback(
         Output('wood-chart', 'figure', allow_duplicate=True),
