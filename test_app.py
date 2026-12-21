@@ -1501,6 +1501,14 @@ def test_layout_has_no_untranslated_dutch_text():
     assert 'Aplicar' in rendered and 'Selección rápida' in rendered
 
 
+def test_updater_selfcheck():
+    """Release kiezen (pre-release regels) en rollback van een backup; zit in updater.py zelf."""
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    done = subprocess.run([sys.executable, 'updater.py'], cwd=here, capture_output=True, text=True)
+    assert done.returncode == 0 and done.stdout.strip() == 'ok', done.stderr
+
+
 if __name__ == '__main__':
     tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith('test_') and callable(fn)]
     failed = 0

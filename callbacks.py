@@ -12,6 +12,7 @@ import devices
 import layout
 import settings
 import settings_ui
+import updater
 import wood
 import zones
 from translations import TRANSLATIONS
@@ -511,6 +512,58 @@ def register_callbacks(app):
         except (TypeError, KeyError, IndexError):
             return no_update
         return trace.get('meta') if trace.get('hoveron') == 'fills' and trace.get('meta') else no_update
+
+    # Update-knop: alleen voor ingelogde beheerders, alleen als er een nieuwere release is
+    @app.callback(
+        [Output('update-btn', 'style'),
+         Output('update-btn', 'children'),
+         Output('update-status', 'children'),
+         Output('update-poll', 'disabled'),
+         Output('update-watch', 'data')],
+        [Input('update-check', 'n_intervals'),
+         Input('update-poll', 'n_intervals'),
+         Input('selected-language', 'data')]
+    )
+    def refresh_update_button(_check, _poll, lang):
+        t = TRANSLATIONS.get(lang) or TRANSLATIONS['en']
+        if not auth.is_logged_in():
+            return {'display': 'none'}, '', '', True, None
+        state = updater.status()
+        if state['state'] != 'idle':
+            return {'display': 'none'}, '', t['update_running'], False, state['state']
+        failed = t['update_failed'].format(error=state['failed']) if state['failed'] else ''
+        info = updater.available()
+        if info is None:
+            return {'display': 'none'}, '', failed, True, None
+        return {}, t['update_button'].format(version=info['version']), failed, True, None
+
+    @app.callback(
+        [Output('update-confirm', 'message'), Output('update-confirm', 'displayed')],
+        Input('update-btn', 'n_clicks'),
+        State('selected-language', 'data'),
+        prevent_initial_call=True
+    )
+    def ask_update_confirmation(_clicks, lang):
+        t = TRANSLATIONS.get(lang) or TRANSLATIONS['en']
+        info = updater.available()
+        if not auth.is_logged_in() or info is None:
+            return t['update_login'], True
+        return t['update_confirm'].format(version=info['version']), True
+
+    @app.callback(
+        Output('update-poll', 'disabled', allow_duplicate=True),
+        Input('update-confirm', 'submit_n_clicks'),
+        prevent_initial_call=True
+    )
+    def run_update(_submitted):
+        return not (auth.is_logged_in() and updater.start_update())
+
+    # Na 'restarting' wacht de browser tot de server weer antwoordt en laadt de pagina opnieuw
+    app.clientside_callback(
+        ClientsideFunction(namespace='updater', function_name='watch'),
+        Output('update-watch', 'className'),
+        Input('update-watch', 'data')
+    )
 
     # De editor zelf draait in de browser (assets/zone_editor.js): sleepbare hoeken en middenbollen
     app.clientside_callback(

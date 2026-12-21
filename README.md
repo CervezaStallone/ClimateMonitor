@@ -227,8 +227,17 @@ be writable by others.
 | Status | `systemctl status xy-md02` |
 | Live log | `journalctl -u xy-md02 -f` |
 | Restart | `sudo systemctl restart xy-md02` |
-| Update | update the app files (e.g. `git pull`), then run the install script again |
+| Update | click **Update** in the top bar (admin), or update the app files (e.g. `git pull`) and run the install script again |
 | Uninstall | `sudo ./deploy/linux/uninstall-service.sh` (data and settings are kept) |
+
+#### Updating from the top bar
+
+When a newer release exists, administrators see an **Update to x.y.z** button in the top bar. The app
+downloads the release, installs changed dependencies, restarts and reloads the page. The previous files
+are backed up first and restored automatically (including dependencies) if anything fails or the new
+version does not stay up for 30 seconds. The app folder must be writable by the user that runs the app,
+and a git clone does not get the button (use `git pull`). After a failed update the reason is shown in the
+top bar. The first time you have to move to a version that contains this button manually.
 
 #### Windows
 

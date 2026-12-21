@@ -203,6 +203,8 @@ HTML_TEMPLATE = '''
             .modal h4 { margin: 20px 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
             .modal-close { position: absolute; top: 14px; right: 16px; font-size: 18px; }
             .modal-wide { max-width: 760px; }
+            .update-btn { background: var(--hover); color: var(--text); border: 1px solid var(--warn); padding: 5px 12px; font-size: 13px; cursor: pointer; }
+            .update-btn:hover { background: var(--line); }
             .summary-btn { background: none; border: 1px solid transparent; padding: 5px 8px; cursor: pointer; text-align: left; }
             .summary-btn:hover { border-color: var(--line); background: var(--hover); }
             .alarm-items { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
@@ -389,6 +391,10 @@ def create_layout():
         dcc.Store(id='selected-range-method', data='preset'),
         dcc.Store(id='selected-range-value'),
         dcc.Interval(id='graph-update', interval=1000, n_intervals=0),
+        dcc.Interval(id='update-check', interval=15 * 60 * 1000, n_intervals=0),   # nieuwe release? (ook bij laden)
+        dcc.Interval(id='update-poll', interval=2000, n_intervals=0, disabled=True),   # alleen tijdens een update
+        dcc.Store(id='update-watch'),
+        dcc.ConfirmDialog(id='update-confirm'),
 
         html.Header(className='topbar', children=[
             html.Div(className='topbar-left', children=[
@@ -399,6 +405,8 @@ def create_layout():
                 dcc.RadioItems(id='main-tabs', className='nav', options=nav_options(t), value='dashboard'),
             ]),
             html.Div(className='topbar-right', children=[
+                html.Span(id='update-status', className='summary'),
+                html.Button(id='update-btn', className='update-btn', n_clicks=0, style={'display': 'none'}),
                 html.Button(id='status-summary', className='summary summary-btn', n_clicks=0, title=t['alarms_open']),
                 dcc.RadioItems(id='view-toggle', className='seg', options=view_options(t),
                                value=settings.get('dashboard_view')),

@@ -2,6 +2,15 @@
 
 All notable changes to Climate Monitor. Older versions: see the [GitHub releases](https://github.com/CervezaStallone/ClimateMonitor/releases).
 
+## [2.3.1] - 2026-12-21
+
+### Added
+- **Update button** in the top bar (administrators only): appears when a newer release exists on GitHub. It downloads the release, replaces the app files, installs new dependencies when `requirements.txt` changed, and restarts the app. Pre-releases are offered only when you already run one. Settings and measurements are kept.
+- **Automatic rollback**: the old files are backed up first. If copying, `pip install` or the start-up check fails, or the new version crashes within 30 seconds of restarting, the previous version (and its dependencies) is restored. Installations that are a git clone (`.git` folder) do not get the button: use `git pull`.
+
+### Updating
+Update the app files once by hand (and restart). After that the button does it. On Windows with `run-app.cmd`, restart the service once so it picks up the new `run-app.cmd`.
+
 ## [2.3.0] - 2026-11-02
 
 ### Added
