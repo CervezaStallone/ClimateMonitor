@@ -24,7 +24,7 @@ import settings
 import wood_resistance
 from database import DB_FILE, ensure_wood_table, get_wood_table_name
 
-OVERLOAD = 9.9e37          # SCPI: open circuit / buiten bereik (= te droog)
+OVERLOAD = 1e9             # LB1041 meldt open circuit / buiten bereik als 1e+09 (= te droog)
 RECONNECT_MAX_BACKOFF = 60
 
 
@@ -44,7 +44,7 @@ def parse_resistance(response):
         resistance = float(response)
     except ValueError:
         return None
-    return None if abs(resistance) >= OVERLOAD else resistance
+    return None if resistance >= OVERLOAD else resistance
 
 
 class ThresholdAlarm:
@@ -79,7 +79,8 @@ class ThresholdAlarm:
 def read_meter(meter):
     """Vraag de weerstand op (ohm), None bij overload/geen antwoord."""
     meter.reset_input_buffer()
-    meter.write(b'MEAS:RES?\n')
+    meter.write(b'MEAS:RES?\r\n')
+    meter.flush()
     response = meter.readline().decode('ascii', errors='replace').strip()
     return parse_resistance(response) if response else None
 
@@ -185,7 +186,8 @@ if __name__ == '__main__':
     assert parse_channel('16') is None          # buiten 0-15
     assert parse_channel('geen getal') is None
     assert parse_resistance('2305000') == 2305000.0
-    assert parse_resistance('9.9e37') is None   # overload
+    assert parse_resistance('1e+09') is None    # overload (LB1041)
+    assert parse_resistance('0') == 0.0         # glitch-nul: formule geeft None
     assert parse_resistance('x') is None
 
     a = ThresholdAlarm()
