@@ -33,7 +33,7 @@ RESULT = os.path.join(STATE_DIR, 'result.json')
 BACKUP = os.path.join(STATE_DIR, 'backup.zip')
 RELEASES_URL = 'https://api.github.com/repos/CervezaStallone/ClimateMonitor/releases'
 SKIP_TOP = ('.git', '.github', 'img', 'src', 'logs', '.venv')   # staat niet in de zip of is data
-CHECK_EVERY = 6 * 3600
+CHECK_EVERY = 3600
 HEALTHY_AFTER = 30          # seconden draaien voordat een update als geslaagd telt
 MAX_DOWNLOAD = 100 * 1024 * 1024
 SMOKE = (
@@ -44,7 +44,7 @@ SMOKE = (
 )
 
 _lock = threading.Lock()
-_cache = {'at': 0.0, 'info': None, 'busy': False}
+_cache = {'at': 0.0, 'info': None, 'busy': False, 'error': None}
 _status = {'state': 'idle'}   # idle | downloading | installing | restarting
 
 
@@ -80,7 +80,9 @@ def _refresh():
         with urllib.request.urlopen(request, timeout=10) as response:
             _cache['info'] = pick_release(json.load(response), current_version())
         _cache['at'] = time.time()
+        _cache['error'] = None
     except Exception as e:
+        _cache['error'] = str(e)
         print(f"Update-check mislukt: {e}")
         _cache['at'] = time.time() - CHECK_EVERY + 300   # over 5 minuten opnieuw
     finally:
@@ -95,6 +97,26 @@ def available():
         _cache['busy'] = True
         threading.Thread(target=_refresh, daemon=True, name='update-check').start()
     return _cache['info']
+
+
+def checking():
+    """True zolang de check op de achtergrond loopt."""
+    return _cache['busy']
+
+
+def check_now():
+    """Meteen bij GitHub kijken (knop in Settings). Geeft (uitkomst, detail):
+    'available' (versie), 'current' (versie), 'failed' (fout), 'git' of 'busy'."""
+    if os.path.isdir(os.path.join(APP_DIR, '.git')):
+        return 'git', None
+    if _status['state'] != 'idle':
+        return 'busy', None
+    _refresh()
+    if _cache['error']:
+        return 'failed', _cache['error']
+    if _cache['info']:
+        return 'available', _cache['info']['version']
+    return 'current', str(current_version())
 
 
 # --- status -----------------------------------------------------------------------------------

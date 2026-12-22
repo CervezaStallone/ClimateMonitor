@@ -15,6 +15,7 @@ import modbus_reader
 import mqtt_publisher
 import report
 import settings
+import updater
 import zones
 from translations import LANGUAGE_NAMES, TRANSLATIONS
 
@@ -382,8 +383,13 @@ def render_settings(lang):
     return html.Div([
         html.Div([
             html.H2(t['tab_settings']),
-            html.A(t['btn_logout'], href='/logout', className='btn btn-small'),
+            html.Div([
+                html.Span(t['update_version'].format(version=updater.current_version()), className='hint'),
+                html.Button(t['btn_check_now'], id='update-check-now', n_clicks=0, className='btn btn-small'),
+                html.A(t['btn_logout'], href='/logout', className='btn btn-small'),
+            ], className='settings-head-actions'),
         ], className='settings-head'),
+        html.Div(id='update-check-result', className='hint'),
         *[_section(name, values, t) for name in SECTIONS],
         html.Div(className='settings-actions', children=[
             html.Button(t['btn_save'], id='settings-save', n_clicks=0, className='btn btn-primary'),
@@ -407,6 +413,27 @@ def register_settings_callbacks(app):
             wanted = '?tab=settings' if tab == 'settings' else ''
             return no_update, wanted if (search or '') != wanted else no_update
         return ('settings' if search and 'tab=settings' in search else no_update), no_update
+
+    @app.callback(
+        [Output('update-check-result', 'children'),
+         Output('update-poll', 'disabled', allow_duplicate=True)],
+        Input('update-check-now', 'n_clicks'),
+        State('selected-language', 'data'),
+        prevent_initial_call=True
+    )
+    def check_for_update(n_clicks, lang):
+        t = _t(lang)
+        if not n_clicks:   # de knop verschijnt pas met het Settings-tabblad
+            return no_update, no_update
+        if not auth.is_logged_in():
+            return t['settings_locked'], no_update
+        outcome, detail = updater.check_now()
+        text = {'available': t['update_found'].format(version=detail),
+                'current': t['update_current'].format(version=detail),
+                'failed': t['update_check_failed'].format(error=detail),
+                'git': t['update_git'], 'busy': t['update_running']}[outcome]
+        # poll aanzetten: die toont de knop in de header
+        return text, False if outcome == 'available' else no_update
 
     @app.callback(
         Output('settings-content', 'children'),

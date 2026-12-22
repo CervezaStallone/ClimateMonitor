@@ -565,6 +565,7 @@ def test_settings_callbacks_require_login():
             callbacks[fn.__name__] = fn
     with app.server.test_request_context():
         assert callbacks['edit_buses'](1, [], [], 'nl') is dash.no_update
+        assert callbacks['check_for_update'](1, 'nl')[0] == TRANSLATIONS_NL['settings_locked']
         assert callbacks['edit_devices'](1, [], [], [], 'nl') is dash.no_update
         assert callbacks['update_bus_choices'](['Bus 1']) is dash.no_update
         assert callbacks['refresh_device_status'](3, 'settings', 'nl') is dash.no_update
@@ -1823,6 +1824,35 @@ def test_update_without_write_access_changes_nothing():
             os.chmod(locked, 0o644)
             for name, value in saved.items():
                 setattr(updater, name, value)
+
+
+def test_update_check_now():
+    """Knop 'Nu controleren': nieuwer, actueel, mislukt en git clone."""
+    import io
+    import json
+    import updater
+    saved = updater.APP_DIR, updater.urllib.request.urlopen, dict(updater._cache)
+    release = [{'tag_name': 'v9.0.0', 'zipball_url': 'z'}]
+    with tempfile.TemporaryDirectory() as app_dir:
+        with open(os.path.join(app_dir, 'pyproject.toml'), 'w') as f:
+            f.write('version = "1.0.0"\n')
+
+        def offline(*args, **kwargs):
+            raise OSError('offline')
+
+        try:
+            updater.APP_DIR = app_dir
+            updater.urllib.request.urlopen = lambda *a, **k: io.BytesIO(json.dumps(release).encode())
+            assert updater.check_now() == ('available', '9.0.0')
+            release.clear()
+            assert updater.check_now() == ('current', '1.0.0')
+            updater.urllib.request.urlopen = offline
+            assert updater.check_now() == ('failed', 'offline')
+            os.mkdir(os.path.join(app_dir, '.git'))
+            assert updater.check_now() == ('git', None)
+        finally:
+            updater.APP_DIR, updater.urllib.request.urlopen = saved[0], saved[1]
+            updater._cache.update(saved[2])
 
 
 if __name__ == '__main__':
