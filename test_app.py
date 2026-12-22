@@ -1794,6 +1794,37 @@ def test_updater_selfcheck():
     assert done.returncode == 0 and done.stdout.strip() == 'ok', done.stderr
 
 
+def test_update_without_write_access_changes_nothing():
+    """Service zonder schrijfrecht: stoppen vóór de eerste wijziging en de reden tonen."""
+    import updater
+    names = ('APP_DIR', 'STATE_DIR', 'PENDING', 'RESULT', 'BACKUP', '_download')
+    saved = {name: getattr(updater, name) for name in names}
+    with tempfile.TemporaryDirectory() as app_dir, tempfile.TemporaryDirectory() as release:
+        for folder, content in ((app_dir, 'old'), (release, 'new')):
+            for name in ('app.py', 'requirements.txt'):
+                with open(os.path.join(folder, name), 'w') as f:
+                    f.write(content)
+        locked = os.path.join(app_dir, 'app.py')
+        os.chmod(locked, 0o444)
+        state = os.path.join(app_dir, 'src', 'update')
+        try:
+            updater.APP_DIR, updater.STATE_DIR = app_dir, state
+            updater.PENDING, updater.RESULT, updater.BACKUP = (
+                os.path.join(state, n) for n in ('pending.json', 'result.json', 'backup.zip'))
+            updater._download = lambda url, dest: release
+            updater._lock.acquire()
+            updater._apply({'zip': '', 'version': '9.9.9'})
+            assert 'no write access' in updater.status()['failed']
+            assert updater.status()['state'] == 'idle'
+            assert not os.path.exists(updater.PENDING)
+            with open(locked) as f:
+                assert f.read() == 'old'
+        finally:
+            os.chmod(locked, 0o644)
+            for name, value in saved.items():
+                setattr(updater, name, value)
+
+
 if __name__ == '__main__':
     tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith('test_') and callable(fn)]
     failed = 0

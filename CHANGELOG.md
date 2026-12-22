@@ -2,6 +2,13 @@
 
 All notable changes to Climate Monitor. Older versions: see the [GitHub releases](https://github.com/CervezaStallone/ClimateMonitor/releases).
 
+## [2.4.1] - 2026-12-22
+
+### Fixed
+- The update button now works when the app runs as a Windows service: the install script gives the service account write access to the app folder. Existing service installs (2.3.1 or 2.4.0): before clicking **Update**, run `icacls "<app folder>" /grant "*S-1-5-19:(OI)(CI)M"` once as administrator and restart the app.
+- Linux service: the install script makes the service user owner of the app files.
+- Without write access the update now stops before changing anything and shows why, instead of staying on "updating".
+
 ## [2.4.0] - 2026-12-21
 
 Includes everything from the 2.3.1 betas below (Home Assistant discovery, PDF reports, wood moisture via electrical resistance) and the update button from 2.3.1.

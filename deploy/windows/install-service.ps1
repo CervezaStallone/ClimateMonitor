@@ -37,11 +37,12 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 
 Write-Host "-> App folder: $AppDir"
 
-# The task runs code from the app folder. Only administrators may be able to change it,
-# otherwise a normal user could run commands as the service account.
+# The task runs code from the app folder. Only administrators and the service account itself (for the
+# Update button) may be able to change it, otherwise a normal user could run commands as that account.
 $TrustedSids = @(
     'S-1-5-18',       # SYSTEM
     'S-1-5-32-544',   # Administrators
+    'S-1-5-19',       # LOCAL SERVICE: the service itself, granted below so it can update the app
     'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'   # TrustedInstaller
 )
 # Only real write rights (Modify/FullControl also contain read bits, so do not test against those)
@@ -73,7 +74,7 @@ $Items = @(Get-Item -LiteralPath $AppDir) + @(Get-ChildItem -LiteralPath $AppDir
 foreach ($Item in $Items) {
     $Who = Test-OnlyAdminsCanChange $Item.FullName
     if ($Who) {
-        Write-Error ("Not only administrators can change '$($Item.FullName)' ($Who). Move the app to a folder that only " +
+        Write-Error ("Other accounts than administrators can change '$($Item.FullName)' ($Who). Move the app to a folder that only " +
                      "administrators can change, for example C:\Program Files\ClimateMonitor, and run this script again.")
         exit 1
     }
@@ -122,12 +123,13 @@ if ($BasePrefix -like "$env:SystemDrive\Users\*") {
     exit 1
 }
 
-# The service account only needs to write the database and the log
+# The service account writes the database and the log, and the Update button replaces the app files
+# and installs dependencies in .venv: modify rights on the whole app folder
 foreach ($Folder in @('src', 'logs')) {
-    $Dir = Join-Path $AppDir $Folder
-    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
-    icacls $Dir /grant '*S-1-5-19:(OI)(CI)M' | Out-Null   # LOCAL SERVICE: modify
+    New-Item -ItemType Directory -Force -Path (Join-Path $AppDir $Folder) | Out-Null
 }
+icacls $AppDir /grant '*S-1-5-19:(OI)(CI)M' | Out-Null   # LOCAL SERVICE: modify, inherited by everything inside
+if ($LASTEXITCODE -ne 0) { Write-Error 'Granting the service account access to the app folder failed.'; exit 1 }
 
 # Scheduled task: at startup, as LOCAL SERVICE, no time limit, restart if the task itself fails
 Write-Host "-> Registering scheduled task '$TaskName'"
