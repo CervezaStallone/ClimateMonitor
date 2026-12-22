@@ -242,7 +242,8 @@ When a newer release exists, administrators see an **Update to x.y.z** button in
 downloads the release, installs changed dependencies, restarts and reloads the page. The previous files
 are backed up first and restored automatically (including dependencies) if anything fails or the new
 version does not stay up for 30 seconds. The app folder must be writable by the user that runs the app,
-and a git clone does not get the button (use `git pull`). After a failed update the reason is shown in the
+and a git clone does not get the button (use `git pull`). The app checks every hour; **Check now** in
+Settings checks immediately. After a failed update the reason is shown in the
 top bar. The first time you have to move to a version that contains this button manually.
 
 #### Windows

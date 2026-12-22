@@ -2,6 +2,15 @@
 
 All notable changes to Climate Monitor. Older versions: see the [GitHub releases](https://github.com/CervezaStallone/ClimateMonitor/releases).
 
+## [2.4.2] - 2026-12-22
+
+### Added
+- **Check now** button in Settings, with the installed version next to it.
+
+### Changed
+- The app checks for new releases every hour (was 6 hours). The update button also appears on the first page load without refreshing.
+- Dependency updates: dash 4.5.2, plotly 7.2.0, paho-mqtt 2.2.0 and smaller packages.
+
 ## [2.4.1] - 2026-12-22
 
 ### Fixed

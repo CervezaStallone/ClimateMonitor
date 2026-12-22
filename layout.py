@@ -234,7 +234,8 @@ HTML_TEMPLATE = '''
             .msg-ok { color: var(--ok); font-weight: 600; margin-top: 10px; }
             .msg-err { color: var(--alarm); font-weight: 600; margin-top: 10px; }
             .locked { text-align: center; padding: 40px 20px; }
-            .settings-head { display: flex; justify-content: space-between; align-items: center; }
+            .settings-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+            .settings-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
             .settings-actions { position: sticky; bottom: 0; z-index: 20; background: var(--panel); border-top: 1px solid var(--line);
                                 padding: 12px 0; margin-top: 24px; display: flex; align-items: center; gap: 16px; }
             .status-list { margin: 0; padding-left: 18px; font-size: 13px; }

@@ -610,8 +610,8 @@ def register_callbacks(app):
             return {'display': 'none'}, '', t['update_running'], False, state['state']
         failed = t['update_failed'].format(error=state['failed']) if state['failed'] else ''
         info = updater.available()
-        if info is None:
-            return {'display': 'none'}, '', failed, True, None
+        if info is None:   # loopt de check nog, dan blijven pollen tot het antwoord er is
+            return {'display': 'none'}, '', failed, not updater.checking(), None
         return {}, t['update_button'].format(version=info['version']), failed, True, None
 
     @app.callback(
