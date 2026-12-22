@@ -259,7 +259,9 @@ top bar. The first time you have to move to a version that contains this button 
 This registers the scheduled task **XY-MD02 WebApp** that starts at Windows startup under the
 limited built-in *LOCAL SERVICE* account (no login needed), restarts the app if it stops, and opens
 the web port in the firewall for domain and private networks (add `-AllowPublic` to also allow
-networks marked as public). Output is written to `logs\app.log`.
+networks marked as public). Output is written to `logs\app.log`. The account gets write access to the
+app folder so that the **Update** button works. Installed with version 2.4.0 or older? Run
+`icacls "<app folder>" /grant "*S-1-5-19:(OI)(CI)M"` once as administrator and restart the app.
 
 Put the app in a folder that only administrators can change (e.g. `C:\Program Files\ClimateMonitor`);
 the script refuses to install from a folder that normal users can modify.
@@ -268,7 +270,7 @@ the script refuses to install from a folder that normal users can modify.
 |------|-----|
 | Status | `Get-ScheduledTask -TaskName 'XY-MD02 WebApp'` or Task Scheduler |
 | Log | `logs\app.log` in the app folder |
-| Update | update the app files, then run `install-service.ps1` again |
+| Update | click **Update** in the top bar (admin), or update the app files and run `install-service.ps1` again |
 | Uninstall | `powershell -ExecutionPolicy Bypass -File .\deploy\windows\uninstall-service.ps1` (data is kept) |
 
 > After installing, open `http://<device-ip>:8050`, go to **Settings** and set the admin password.

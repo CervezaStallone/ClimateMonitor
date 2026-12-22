@@ -162,6 +162,21 @@ def _pip(requirements):
         raise RuntimeError('pip install failed: ' + (done.stderr.strip().splitlines() or ['?'])[-1])
 
 
+def _check_writable(existing):
+    """PermissionError als de app haar eigen bestanden niet mag vervangen (service zonder schrijfrecht)."""
+    probe = os.path.join(APP_DIR, '.update-probe')
+    try:
+        for rel in existing:
+            with open(os.path.join(APP_DIR, rel), 'r+b'):
+                pass
+        with open(probe, 'wb'):
+            pass
+        os.remove(probe)
+    except PermissionError as e:
+        raise PermissionError(f'no write access to {e.filename}; run the service install script again '
+                              'as administrator') from None
+
+
 def rollback(pending):
     """Zet de bestanden uit de backup terug, verwijder nieuwe bestanden, herstel dependencies."""
     if os.path.exists(BACKUP):
@@ -196,6 +211,7 @@ def _apply(info):
         files = list(_release_files(root))
         os.makedirs(STATE_DIR, exist_ok=True)
         existing = [rel for rel in files if os.path.exists(os.path.join(APP_DIR, rel))]
+        _check_writable(existing)   # vóór de eerste wijziging: anders mislukt ook de rollback
         with zipfile.ZipFile(BACKUP, 'w', zipfile.ZIP_DEFLATED) as z:
             for rel in existing:
                 z.write(os.path.join(APP_DIR, rel), rel)
@@ -221,9 +237,13 @@ def _apply(info):
         if done.returncode:
             raise RuntimeError('new version does not start: ' + (done.stderr.strip().splitlines() or ['?'])[-1])
     except Exception as e:
+        message = f'{type(e).__name__}: {e}'
         if pending is not None:
-            rollback(pending)
-        _finish(False, f'{type(e).__name__}: {e}')
+            try:
+                rollback(pending)
+            except Exception as again:   # anders blijft de status voor altijd op 'installing'
+                message += f' (rollback failed: {again})'
+        _finish(False, message)
         _status['state'] = 'idle'
         return
     finally:

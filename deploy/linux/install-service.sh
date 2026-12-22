@@ -62,6 +62,9 @@ fi
 run sudo -u "$RUN_USER" "$APP_DIR/.venv/bin/python" -m pip install --quiet --upgrade pip
 run sudo -u "$RUN_USER" "$APP_DIR/.venv/bin/python" -m pip install --quiet -r "$APP_DIR/requirements.txt"
 
+# The Update button replaces the app files, so the service user must own them (a git clone has no button)
+[ -d "$APP_DIR/.git" ] || run chown -R "$RUN_USER" "$APP_DIR"
+
 # Data folder writable for the service user
 run install -d -o "$RUN_USER" -g "$(id -gn "$RUN_USER")" "$APP_DIR/src"
 
